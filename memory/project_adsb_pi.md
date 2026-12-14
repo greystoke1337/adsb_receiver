@@ -12,7 +12,7 @@ Raspberry Pi 3B+ running airplanes.live image (Raspbian Bullseye) with a generic
 - **dtoverlay**: `tft35a:rotate=90` from goodtft/LCD-show repo (dtbo at `/boot/overlays/tft35a.dtbo`)
 - **GPIO**: DC=GPIO24, RST=GPIO25 (active low)
 - **Framebuffer**: `/dev/fb0` — fb_ili9486 claims fb0; vc4-kms-v3d uses DRM/KMS
-- **Display script**: `/home/pi/tft_display.py` — 3-page rotating dashboard (HEALTH / RECEIVER / AIRCRAFT), 10s per page, 2s refresh
+- **Display script**: `/home/pi/tft_display.py` — single-page 2-column dashboard (health, power, receiver, aircraft, nearest, feeds), 2s refresh, night mode 23:00-06:00, tap to toggle (see CLAUDE.md)
 - **Service**: `tft-display.service` — running, Restart=on-failure
 - **Data source**: `/run/readsb/aircraft.json`, `/run/readsb/stats.json`, `/run/readsb/receiver.json`
 - **Repo files**: `hello_world.py` (sanity check), `tft_display.py` (main display)

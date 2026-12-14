@@ -60,11 +60,22 @@ Before writing to fb0, unbind fbcon: `echo 0 > /sys/class/vtconsole/vtcon1/bind`
 | `/run/readsb/receiver.json` | Receiver lat/lon (auto-loads at startup) |
 | `/run/readsb/stats.json` | Message counts, signal/noise, strong signal warnings |
 
+## Screen layout and behaviour (tft_display.py)
+- Single page, two columns. Left: HEALTH (temp, CPU, memory, uptime, POWER from `vcgencmd get_throttled`) and RECEIVER. Right: AIRCRAFT summary, NEAREST list (4), FEEDS dots (FlightAware via `/run/piaware/status.json`, FR24 via `http://127.0.0.1:8754/monitor.json`, airplanes.live via `systemctl is-active airplanes-feed`).
+- Header: clock, green/red data-fresh dot, "DATA STALE" if `aircraft.json` is older than 15 s, header turns red on current undervoltage/throttling.
+- Altitudes: feet below 10,000 ft (Australian transition altitude), flight levels above.
+- Right-column value area is ~165 px at 16 pt; keep labels short (FAR/HIGH) and values under that width.
+- Flush writes only the changed row span to `/dev/fb0` (less SPI traffic).
+- Night mode: black screen 23:00 to 06:00 local. Tap toggles the screen; a tap override lasts until the next schedule change.
+- Touch: ADS7846, found by name via evdev (event number changes between boots; it is not event2).
+- Backlight is hard-wired on. GPIO 24 is the display DC line, never drive it from userspace.
+- SDL1 swallows SIGTERM, so the script installs its own SIGTERM handler; without it `systemctl restart` hangs 90 s.
+
 ## Systemd service
 `/etc/systemd/system/tft-display.service` — `User=root`, `ExecStartPre=/bin/sleep 3`, `Restart=on-failure`
 
 ## Deploying changes
 1. Edit `tft_display.py` locally in this repo
-2. Upload via paramiko SFTP to `/home/pi/tft_display.py`
+2. Upload via paramiko SFTP or `scp tft_display.py piproxy:/home/pi/tft_display.py` (run `python3 -m py_compile` on it first)
 3. `sudo systemctl restart tft-display.service`
 4. Check: `sudo journalctl -u tft-display.service -n 30`
