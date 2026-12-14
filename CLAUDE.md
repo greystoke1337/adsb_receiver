@@ -64,7 +64,8 @@ Before writing to fb0, unbind fbcon: `echo 0 > /sys/class/vtconsole/vtcon1/bind`
 - Single page, two columns. Left: HEALTH (temp, CPU, memory, uptime, POWER from `vcgencmd get_throttled`) and RECEIVER. Right: AIRCRAFT summary, NEAREST list (4), FEEDS dots (FlightAware via `/run/piaware/status.json`, FR24 via `http://127.0.0.1:8754/monitor.json`, airplanes.live via `systemctl is-active airplanes-feed`).
 - Header: clock, green/red data-fresh dot, "DATA STALE" if `aircraft.json` is older than 15 s, header turns red on current undervoltage/throttling.
 - Altitudes: feet below 10,000 ft (Australian transition altitude), flight levels above.
-- Right-column value area is ~165 px at 16 pt; keep labels short (FAR/HIGH) and values under that width.
+- Colours follow Airbus ECAM: black background, white underlined section titles, white labels, green values, cyan units (12 pt), amber caution, red warning, amber `XX` for invalid/stale data, grey lines. Rows are lists of `V()`/`U()` parts drawn by `draw_parts`.
+- Right-column value area is ~165 px at 16 pt; keep labels short (FAR/HIGH) and values under that width. Nearest list: 14 pt callsign, distance right-aligned at x=398, altitude at x=474.
 - Flush writes only the changed row span to `/dev/fb0` (less SPI traffic).
 - Night mode: black screen 23:00 to 06:00 local. Tap toggles the screen; a tap override lasts until the next schedule change.
 - Touch: ADS7846, found by name via evdev (event number changes between boots; it is not event2).
