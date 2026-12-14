@@ -197,7 +197,7 @@ def U(s):
 def callsign(ac):
     if not ac:
         return '—'
-    return (ac.get('flight') or '').strip() or ac.get('hex', '?')
+    return ((ac.get('flight') or '').strip() or ac.get('hex', '?')).upper()
 
 
 def alt_parts(alt):
