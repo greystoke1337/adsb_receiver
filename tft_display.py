@@ -336,11 +336,11 @@ def draw_dashboard(surface, fonts, slow):
 
     a = ac['furthest']
     draw_row(surface, fonts, R_LBL, R_VAL, 82, 'FAR',
-             [V(callsign(a)[:7])] + dist_parts(a['r_dst']) if a else [V('—')])
+             [V(callsign(a)[:7] + ' ')] + dist_parts(a['r_dst']) if a else [V('—')])
 
     a = ac['highest']
     draw_row(surface, fonts, R_LBL, R_VAL, 102, 'HIGH',
-             [V(callsign(a)[:7])] + alt_parts(a['alt_baro']) if a else [V('—')])
+             [V(callsign(a)[:7] + ' ')] + alt_parts(a['alt_baro']) if a else [V('—')])
 
     if ac['emergencies']:
         e = ac['emergencies'][0]
