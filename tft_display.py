@@ -232,6 +232,12 @@ def draw_parts(surface, fonts, x, y, parts, gap=3):
     return x
 
 
+def draw_parts_right(surface, fonts, right_x, y, parts, gap=3):
+    """Same as draw_parts, but right-aligned so numbers line up in columns."""
+    w = sum(fonts[fk].size(s)[0] for s, _, fk in parts) + gap * (len(parts) - 1)
+    return draw_parts(surface, fonts, right_x - w, y, parts, gap)
+
+
 def draw_title(surface, fonts, x, y, s):
     """ECAM page/section title: white, underlined."""
     img = fonts['title'].render(s, False, WHITE, BG)
@@ -356,9 +362,10 @@ def draw_dashboard(surface, fonts, slow):
     if not ac['nearest']:
         draw_parts(surface, fonts, R_LBL, y, [V('NIL')])
     for a in ac['nearest']:
-        draw_parts(surface, fonts, R_LBL, y, [V(callsign(a)[:7])])
-        draw_parts(surface, fonts, R_LBL + 84, y, dist_parts(a['r_dst']))
-        draw_parts(surface, fonts, R_LBL + 152, y, alt_parts(a.get('alt_baro')))
+        # callsign in the 14 pt font so callsign + distance + altitude fit in 222 px
+        draw_parts(surface, fonts, R_LBL, y, [(callsign(a)[:7], GREEN, 'lbl')])
+        draw_parts_right(surface, fonts, 398, y, dist_parts(a['r_dst']))
+        draw_parts_right(surface, fonts, 474, y, alt_parts(a.get('alt_baro')))
         y += 20
 
     # ── RIGHT: FEEDS (status text colour: green = up, amber = down) ─────────
