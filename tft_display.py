@@ -1,6 +1,12 @@
-import os, time, json
+import os, sys, time, json, threading
 import pygame
 import numpy as np
+
+try:
+    import evdev
+    _EVDEV_AVAILABLE = True
+except ImportError:
+    _EVDEV_AVAILABLE = False
 
 os.environ['SDL_VIDEODRIVER'] = 'dummy'
 os.environ['SDL_NOMOUSE']     = '1'
@@ -241,6 +247,53 @@ def flush(surface, fb):
     fb.flush()
 
 
+# ── Tap-to-toggle screen on/off ───────────────────────────────────────────────
+
+_BL_GPIO     = 24
+_BL_GPIO_DIR = f'/sys/class/gpio/gpio{_BL_GPIO}'
+
+def set_backlight(on):
+    try:
+        if not os.path.exists(_BL_GPIO_DIR):
+            with open('/sys/class/gpio/export', 'w') as f:
+                f.write(str(_BL_GPIO))
+            time.sleep(0.05)
+        with open(f'{_BL_GPIO_DIR}/direction', 'w') as f:
+            f.write('out')
+        with open(f'{_BL_GPIO_DIR}/value', 'w') as f:
+            f.write('1' if on else '0')
+    except OSError:
+        pass
+
+
+display_on     = True
+_last_tap_time = 0.0
+_TAP_DEBOUNCE  = 0.5
+
+
+def _touch_listener():
+    global display_on, _last_tap_time
+    if not _EVDEV_AVAILABLE:
+        print("evdev not available, touch disabled", file=sys.stderr, flush=True)
+        return
+    try:
+        device = evdev.InputDevice('/dev/input/event2')
+        print(f"Touch: listening on {device.path} ({device.name})", file=sys.stderr, flush=True)
+    except (OSError, PermissionError) as e:
+        print(f"Touch: could not open /dev/input/event2: {e}", file=sys.stderr, flush=True)
+        return
+    for event in device.read_loop():
+        if (event.type == evdev.ecodes.EV_ABS and
+                event.code == evdev.ecodes.ABS_PRESSURE and
+                event.value > 0):
+            now = time.time()
+            if now - _last_tap_time >= _TAP_DEBOUNCE:
+                _last_tap_time = now
+                display_on = not display_on
+                set_backlight(display_on)
+                print(f"Touch: display {'ON' if display_on else 'OFF'}", file=sys.stderr, flush=True)
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 pygame.init()
@@ -253,10 +306,13 @@ fonts = {
     'val': pygame.font.Font(FONT_PATH, 16),
 }
 
+threading.Thread(target=_touch_listener, daemon=True).start()
+
 with open('/dev/fb0', 'wb') as fb:
     while True:
-        screen.fill(BG)
-        draw_header(screen, fonts)
-        draw_dashboard(screen, fonts)
-        flush(screen, fb)
+        if display_on:
+            screen.fill(BG)
+            draw_header(screen, fonts)
+            draw_dashboard(screen, fonts)
+            flush(screen, fb)
         time.sleep(2)
