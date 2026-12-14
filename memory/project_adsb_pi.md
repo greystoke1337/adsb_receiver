@@ -6,7 +6,7 @@ type: project
 
 Raspberry Pi 3B+ running airplanes.live image (Raspbian Bullseye) with a generic lcdwiki 3.5" SPI TFT (ILI9486 controller, XPT2046 touch), 480×320.
 
-- **Host**: airplanes.local (192.168.86.24), SSH: pi/checkmate1989
+- **Host**: airplanes.local (192.168.86.24), SSH: user pi, key auth via `ssh piproxy` (~/.ssh/pi_proxy); password not stored here
 - **Location**: Russell Lea, Sydney (-33.855130, 151.141500)
 - **Display hardware**: Generic lcdwiki 3.5" (NOT Adafruit HX8357D) — ILI9486 controller, XPT2046 touch
 - **dtoverlay**: `tft35a:rotate=90` from goodtft/LCD-show repo (dtbo at `/boot/overlays/tft35a.dtbo`)

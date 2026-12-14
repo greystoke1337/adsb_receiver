@@ -9,10 +9,10 @@ Two Python display scripts for an Adafruit PiTFT 3.5" (HX8357D, 480×320) attach
 | `tft_display.py` | ADS-B receiver display — reads local readsb JSON, runs on the airplanes.live Pi with pygame 1.9.6 / SDL1 |
 
 ## Target Pi (airplanes.live)
-- **Host**: airplanes.local (192.168.86.24), SSH: `pi` / `checkmate1989`
+- **Host**: airplanes.local (192.168.86.24), SSH user `pi` with key auth: `ssh piproxy` (key `~/.ssh/pi_proxy`, see `~/.ssh/config`). Never store the password in this repo.
 - **OS**: Raspbian Bullseye, Linux 6.1.21-v7+, armv7l
 - **Location**: Russell Lea, Sydney — lat -33.855130, lon 151.141500
-- **Python access**: paramiko (sshpass is not installed, no key auth)
+- **Python access**: paramiko with key file `~/.ssh/pi_proxy` (sshpass is not installed)
 - **SFTP uploads**: write to local temp file, then upload via paramiko SFTP — never use bash heredocs (single quotes in Python source break them)
 
 ## Display hardware
