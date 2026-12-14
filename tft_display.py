@@ -20,17 +20,18 @@ NIGHT_END      = 6      # ...and comes back at this hour
 NEAREST_N      = 4      # rows in the nearest-aircraft list
 TOUCH_NAME     = 'ADS7846'
 
-# ── Colours ──────────────────────────────────────────────────────────────────
-BG       = (  4,   8,  20)
-HDR_BG   = (  0,  25,  70)
-WHITE    = (200, 220, 255)
-CYAN     = (  0, 185, 255)
-LABEL    = (110, 160, 225)   # brighter than the old BLUE label colour
-BLUE_DIM = ( 18,  45, 100)
-GREEN    = ( 40, 200,  90)
-AMBER    = (255, 160,   0)
-RED      = (230,  50,  50)
-BLACK    = (  0,   0,   0)
+# ── Colours (Airbus ECAM convention) ────────────────────────────────────────
+# white = titles/labels, green = normal values, cyan = units, amber = caution,
+# red = warning, grey = frames/lines, black background.
+BG     = (  0,   0,   0)
+BLACK  = (  0,   0,   0)
+WHITE  = (255, 255, 255)
+LABEL  = (235, 235, 235)
+GREEN  = ( 40, 235,  60)
+CYAN   = ( 40, 210, 255)
+AMBER  = (255, 170,   0)
+RED    = (255,  45,  45)
+GREY   = (100, 100, 100)
 
 FONT_PATH = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 
@@ -90,16 +91,16 @@ def read_power():
                              text=True, timeout=3).stdout
         bits = int(out.strip().split('=')[1], 16)
     except Exception:
-        return 'UNKNOWN', LABEL
+        return 'XX', AMBER
     if bits & 0x1:
-        return 'UNDERVOLT', RED          # max ~120 px: value column is 130 px wide
+        return 'UNDERVOLT', AMBER        # max ~130 px: value column width
     if bits & 0x4:
-        return 'THROTTLED', RED
+        return 'THROTTLED', AMBER
     if bits & 0x10000:
         return 'UV EARLIER', AMBER
     if bits & 0x8:
         return 'TEMP CAP', AMBER
-    return 'OK', CYAN
+    return 'NORM', GREEN
 
 
 def read_feeds():
@@ -182,6 +183,16 @@ def read_aircraft():
 
 
 # ── Formatting ────────────────────────────────────────────────────────────────
+# ECAM-style rows are lists of parts: (text, colour, font_key).
+# Values are green, units cyan (smaller font), identifiers green, alerts amber/red.
+
+def V(s, col=None):
+    return (s, col or GREEN, 'val')
+
+
+def U(s):
+    return (s, CYAN, 'unit')
+
 
 def callsign(ac):
     if not ac:
@@ -189,15 +200,19 @@ def callsign(ac):
     return (ac.get('flight') or '').strip() or ac.get('hex', '?')
 
 
-def fmt_alt(alt):
+def alt_parts(alt):
     """Feet below the 10,000 ft transition altitude (Australia), flight level above."""
     if alt == 'ground':
-        return 'GND'
+        return [V('GND')]
     if not isinstance(alt, (int, float)):
-        return '—'
+        return [V('XX', AMBER)]
     if alt < 10000:
-        return f'{int(alt):,}ft'
-    return f'FL{int(alt) // 100:03d}'
+        return [V(f'{int(alt):,}'), U('FT')]
+    return [U('FL'), V(f'{int(alt) // 100:03d}')]
+
+
+def dist_parts(nm):
+    return [V(f'{nm:.1f}'), U('NM')]
 
 
 # ── Drawing helpers ───────────────────────────────────────────────────────────
@@ -206,47 +221,61 @@ def text(surface, font, s, colour, pos, bg=BG):
     surface.blit(font.render(s, False, colour, bg), pos)
 
 
-def draw_header(surface, fonts, stale, power_txt, power_col):
-    alert = power_col == RED
-    bg    = (90, 10, 10) if alert else HDR_BG
-    pygame.draw.rect(surface, bg, (0, 0, 480, 36))
-    text(surface, fonts['hdr'], 'ADS-B RECEIVER', WHITE, (14, 7), bg)
-
-    # Centre badge: worst current problem
-    if stale:
-        badge, bcol = 'DATA STALE', RED if not alert else WHITE
-    elif alert:
-        badge, bcol = power_txt, AMBER
-    else:
-        badge, bcol = None, None
-    if badge:
-        b = fonts['lbl'].render(badge, False, bcol, bg)
-        surface.blit(b, (300 - b.get_width() // 2, 11))
-
-    # Live dot + clock on the right
-    clock = fonts['hdr'].render(time.strftime('%H:%M'), False, WHITE, bg)
-    surface.blit(clock, (466 - clock.get_width(), 7))
-    pygame.draw.circle(surface, RED if stale else GREEN,
-                       (466 - clock.get_width() - 14, 18), 6)
-    pygame.draw.line(surface, CYAN, (0, 36), (480, 36), 1)
+def draw_parts(surface, fonts, x, y, parts, gap=3):
+    """Draw value/unit parts left to right; units sit on the value baseline."""
+    for s, col, fk in parts:
+        f   = fonts[fk]
+        img = f.render(s, False, col, BG)
+        dy  = fonts['val'].get_ascent() - f.get_ascent()
+        surface.blit(img, (x, y + dy))
+        x  += img.get_width() + gap
+    return x
 
 
-def draw_sec(surface, fonts, x, y, s):
-    text(surface, fonts['sec'], s, LABEL, (x, y))
+def draw_title(surface, fonts, x, y, s):
+    """ECAM page/section title: white, underlined."""
+    img = fonts['title'].render(s, False, WHITE, BG)
+    surface.blit(img, (x, y))
+    h = img.get_height()
+    pygame.draw.line(surface, WHITE, (x, y + h), (x + img.get_width() - 1, y + h), 1)
 
 
-def draw_row(surface, fonts, lx, vx, y, label, value, vc=CYAN):
+def draw_row(surface, fonts, lx, vx, y, label, parts):
     text(surface, fonts['lbl'], label, LABEL, (lx, y + 2))
-    text(surface, fonts['val'], value, vc, (vx, y))
+    draw_parts(surface, fonts, vx, y, parts)
+
+
+def draw_header(surface, fonts, alerts):
+    pygame.draw.rect(surface, BG, (0, 0, 480, 34))
+    text(surface, fonts['hdr'], 'ADS-B RECEIVER', WHITE, (12, 6))
+
+    # Centre: highest-priority alert (red warning beats amber caution)
+    if alerts:
+        msg, col = sorted(alerts, key=lambda a: a[1] != RED)[0]
+        b = fonts['lbl'].render(msg, False, BLACK, col)
+        bx = 298 - b.get_width() // 2
+        pygame.draw.rect(surface, col, (bx - 5, 7, b.get_width() + 10, 21))
+        surface.blit(b, (bx, 9))
+
+    # Right: clock (green value, cyan unit), like the ECAM clock
+    lt  = fonts['unit'].render('LT', False, CYAN, BG)
+    clk = fonts['hdr'].render(time.strftime('%H:%M'), False, GREEN, BG)
+    surface.blit(lt,  (472 - lt.get_width(), 12))
+    surface.blit(clk, (472 - lt.get_width() - 4 - clk.get_width(), 6))
+    pygame.draw.line(surface, GREY, (0, 34), (480, 34), 1)
 
 
 # ── Layout constants ──────────────────────────────────────────────────────────
-L_LBL, L_VAL = 10, 112   # left col: label x, value x
-R_LBL, R_VAL = 252, 312  # right col: label x, value x (short labels leave ~165 px)
+L_LBL, L_VAL = 10, 104   # left col: label x, value x
+R_LBL, R_VAL = 252, 308  # right col: label x, value x (short labels leave ~165 px)
 DIV_X        = 244       # vertical divider x
 
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
+
+def level(v, amber, red):
+    return RED if v >= red else AMBER if v >= amber else GREEN
+
 
 def draw_dashboard(surface, fonts, slow):
     temp              = read_cpu_temp()
@@ -258,80 +287,89 @@ def draw_dashboard(surface, fonts, slow):
     power_txt, power_col = slow['power']
     stale             = ac['age'] > STALE_S
 
-    temp_col = RED   if temp    >= 75 else AMBER if temp    >= 60 else CYAN
-    cpu_col  = RED   if cpu_pct >= 80 else AMBER if cpu_pct >= 60 else CYAN
-    mem_col  = RED   if mem_pct >= 85 else AMBER if mem_pct >= 70 else CYAN
-    sig_col  = AMBER if t['signal'] > -10 else CYAN
+    alerts = []
+    if ac['emergencies']:
+        e = ac['emergencies'][0]
+        alerts.append((f"SQK {e.get('squawk', '????')}", RED))
+    if stale:
+        alerts.append(('DATA STALE', AMBER))
+    if power_txt in ('UNDERVOLT', 'THROTTLED'):
+        alerts.append((power_txt, AMBER))
 
-    uptime_str = f'{days}d {hours}h {mins}m' if days else f'{hours}h {mins}m'
+    draw_header(surface, fonts, alerts)
+    pygame.draw.line(surface, GREY, (DIV_X, 42), (DIV_X, 312), 1)
 
-    draw_header(surface, fonts, stale, power_txt, power_col)
-    pygame.draw.line(surface, BLUE_DIM, (DIV_X, 42), (DIV_X, 312), 1)
+    # Invalid data is shown as amber XX, as on ECAM
+    XX = [V('XX', AMBER)]
 
     # ── LEFT: HEALTH ─────────────────────────────────────────────────────────
-    draw_sec(surface, fonts, L_LBL, 42, 'HEALTH')
-    draw_row(surface, fonts, L_LBL, L_VAL,  60, 'TEMP',   f'{temp:.1f}°C',       temp_col)
-    draw_row(surface, fonts, L_LBL, L_VAL,  80, 'CPU',    f'{cpu_pct:.0f}%',          cpu_col)
-    draw_row(surface, fonts, L_LBL, L_VAL, 100, 'MEMORY', f'{used_mb}/{total_mb} MB', mem_col)
-    draw_row(surface, fonts, L_LBL, L_VAL, 120, 'UPTIME', uptime_str)
-    draw_row(surface, fonts, L_LBL, L_VAL, 140, 'POWER',  power_txt, power_col)
+    draw_title(surface, fonts, L_LBL, 42, 'HEALTH')
+    draw_row(surface, fonts, L_LBL, L_VAL,  62, 'TEMP',
+             [V(f'{temp:.1f}', level(temp, 60, 75)), U('°C')])
+    draw_row(surface, fonts, L_LBL, L_VAL,  82, 'CPU',
+             [V(f'{cpu_pct:.0f}', level(cpu_pct, 60, 80)), U('%')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 102, 'MEMORY',
+             [V(f'{used_mb}', level(mem_pct, 70, 85)), U('/'), V(f'{total_mb}'), U('MB')])
+    up = [V(f'{days}'), U('D')] if days else []
+    draw_row(surface, fonts, L_LBL, L_VAL, 122, 'UPTIME', up + [V(f'{hours}'), U('H'), V(f'{mins:02d}'), U('M')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 142, 'POWER', [V(power_txt, power_col)])
 
-    pygame.draw.line(surface, BLUE_DIM, (L_LBL, 164), (DIV_X - 8, 164), 1)
+    pygame.draw.line(surface, GREY, (L_LBL, 166), (DIV_X - 8, 166), 1)
 
     # ── LEFT: RECEIVER ───────────────────────────────────────────────────────
-    draw_sec(surface, fonts, L_LBL, 170, 'RECEIVER')
-    draw_row(surface, fonts, L_LBL, L_VAL, 188, 'MSGS/MIN', f"{t['msgs_min']:,}",
-             RED if stale else CYAN)
-    draw_row(surface, fonts, L_LBL, L_VAL, 208, 'SIGNAL',   f"{t['signal']:.1f} dBFS", sig_col)
-    draw_row(surface, fonts, L_LBL, L_VAL, 228, 'NOISE',    f"{t['noise']:.1f} dBFS")
-    draw_row(surface, fonts, L_LBL, L_VAL, 248, 'STRONG',   f"{t['strong']} signals",
-             RED if t['strong'] > 0 else CYAN)
-    draw_row(surface, fonts, L_LBL, L_VAL, 268, 'NEW/MIN',  f"{t['tracks']} tracks")
+    draw_title(surface, fonts, L_LBL, 172, 'RECEIVER')
+    draw_row(surface, fonts, L_LBL, L_VAL, 192, 'MSGS',
+             XX if stale else [V(f"{t['msgs_min']:,}"), U('/MIN')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 212, 'SIGNAL',
+             XX if stale else [V(f"{t['signal']:.1f}", AMBER if t['signal'] > -10 else GREEN), U('DBFS')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 232, 'NOISE',
+             XX if stale else [V(f"{t['noise']:.1f}"), U('DBFS')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 252, 'STRONG',
+             XX if stale else [V(f"{t['strong']}", AMBER if t['strong'] > 0 else GREEN), U('/MIN')])
+    draw_row(surface, fonts, L_LBL, L_VAL, 272, 'NEW TRK',
+             XX if stale else [V(f"{t['tracks']}"), U('/MIN')])
 
     # ── RIGHT: AIRCRAFT ──────────────────────────────────────────────────────
-    draw_sec(surface, fonts, R_LBL, 42, 'AIRCRAFT')
-    draw_row(surface, fonts, R_LBL, R_VAL, 60, 'TOTAL',
-             f"{ac['total']}  ({ac['with_pos']} pos)")
+    draw_title(surface, fonts, R_LBL, 42, 'AIRCRAFT')
+    draw_row(surface, fonts, R_LBL, R_VAL, 62, 'TOTAL',
+             XX if stale else [V(f"{ac['total']}"), U('ACFT'), V(f"{ac['with_pos']}"), U('POS')])
 
     a = ac['furthest']
-    draw_row(surface, fonts, R_LBL, R_VAL, 80, 'FAR',
-             f"{callsign(a)[:7]} {a['r_dst']:.1f}nm" if a else '—')
+    draw_row(surface, fonts, R_LBL, R_VAL, 82, 'FAR',
+             [V(callsign(a)[:7])] + dist_parts(a['r_dst']) if a else [V('—')])
 
     a = ac['highest']
-    draw_row(surface, fonts, R_LBL, R_VAL, 100, 'HIGH',
-             f"{callsign(a)[:7]} {fmt_alt(a['alt_baro'])}" if a else '—')
+    draw_row(surface, fonts, R_LBL, R_VAL, 102, 'HIGH',
+             [V(callsign(a)[:7])] + alt_parts(a['alt_baro']) if a else [V('—')])
 
     if ac['emergencies']:
         e = ac['emergencies'][0]
-        draw_row(surface, fonts, R_LBL, R_VAL, 120, 'EMRG',
-                 f"{callsign(e)[:7]} {e.get('squawk', '')}!", RED)
+        draw_row(surface, fonts, R_LBL, R_VAL, 122, 'EMRG',
+                 [V(callsign(e)[:7], RED), V(str(e.get('squawk', '')), RED)])
     else:
-        draw_row(surface, fonts, R_LBL, R_VAL, 120, 'EMRG', '—')
+        draw_row(surface, fonts, R_LBL, R_VAL, 122, 'EMRG', [V('NIL')])
 
     # ── RIGHT: NEAREST list ──────────────────────────────────────────────────
-    pygame.draw.line(surface, BLUE_DIM, (R_LBL, 144), (472, 144), 1)
-    draw_sec(surface, fonts, R_LBL, 150, 'NEAREST')
-    y = 168
+    pygame.draw.line(surface, GREY, (R_LBL, 146), (472, 146), 1)
+    draw_title(surface, fonts, R_LBL, 152, 'NEAREST')
+    y = 172
     if not ac['nearest']:
-        text(surface, fonts['val'], '—', CYAN, (R_LBL, y))
+        draw_parts(surface, fonts, R_LBL, y, [V('NIL')])
     for a in ac['nearest']:
-        text(surface, fonts['val'], callsign(a)[:8],            CYAN,  (R_LBL, y))
-        text(surface, fonts['lbl'], f"{a['r_dst']:.1f}nm",      WHITE, (R_LBL + 100, y + 2))
-        text(surface, fonts['lbl'], fmt_alt(a.get('alt_baro')), WHITE, (R_LBL + 160, y + 2))
+        draw_parts(surface, fonts, R_LBL, y, [V(callsign(a)[:7])])
+        draw_parts(surface, fonts, R_LBL + 84, y, dist_parts(a['r_dst']))
+        draw_parts(surface, fonts, R_LBL + 152, y, alt_parts(a.get('alt_baro')))
         y += 20
 
-    # ── RIGHT: FEEDS ─────────────────────────────────────────────────────────
-    pygame.draw.line(surface, BLUE_DIM, (R_LBL, 256), (472, 256), 1)
-    draw_sec(surface, fonts, R_LBL, 262, 'FEEDS')
-    x = R_LBL
+    # ── RIGHT: FEEDS (status text colour: green = up, amber = down) ─────────
+    pygame.draw.line(surface, GREY, (R_LBL, 256), (472, 256), 1)
+    draw_title(surface, fonts, R_LBL, 262, 'FEEDS')
+    parts = []
     for label, ok in slow['feeds']:
-        col = GREEN if ok else (RED if ok is False else LABEL)
-        pygame.draw.circle(surface, col, (x + 6, 292), 6)
-        lab = fonts['lbl'].render(label, False, WHITE, BG)
-        surface.blit(lab, (x + 16, 284))
-        x += 16 + lab.get_width() + 18
+        parts.append(V(label, GREEN if ok else (AMBER if ok is False else GREY)))
+    draw_parts(surface, fonts, R_LBL, 284, parts, gap=16)
 
-    print(f"HEALTH temp={temp:.1f} cpu={cpu_pct:.0f}% mem={mem_pct}% up={uptime_str} "
+    print(f"HEALTH temp={temp:.1f} cpu={cpu_pct:.0f}% mem={mem_pct}% up={hours}h{mins:02d} "
           f"power={power_txt} | RECV msgs={t['msgs_min']} sig={t['signal']:.1f} "
           f"strong={t['strong']} age={ac['age']:.0f}s | AC total={ac['total']} "
           f"pos={ac['with_pos']} emrg={len(ac['emergencies'])} | "
@@ -438,15 +476,16 @@ signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 signal.signal(signal.SIGINT,  lambda *_: sys.exit(0))
 
 fonts = {
-    'hdr': pygame.font.Font(FONT_PATH, 20),
-    'sec': pygame.font.Font(FONT_PATH, 13),
-    'lbl': pygame.font.Font(FONT_PATH, 14),
-    'val': pygame.font.Font(FONT_PATH, 16),
+    'hdr':   pygame.font.Font(FONT_PATH, 20),
+    'title': pygame.font.Font(FONT_PATH, 14),
+    'lbl':   pygame.font.Font(FONT_PATH, 14),
+    'val':   pygame.font.Font(FONT_PATH, 16),
+    'unit':  pygame.font.Font(FONT_PATH, 12),
 }
 
 threading.Thread(target=_touch_listener, daemon=True).start()
 
-slow      = {'power': ('UNKNOWN', LABEL), 'feeds': []}
+slow      = {'power': ('XX', AMBER), 'feeds': []}
 last_slow = 0.0
 was_on    = None
 
