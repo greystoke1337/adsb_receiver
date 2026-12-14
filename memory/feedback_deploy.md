@@ -1,16 +1,16 @@
 ---
 name: Pi Deploy Method
-description: How to get files onto the Pi — paramiko SFTP only, no heredocs, no sshpass
+description: How to get files onto the Pi — key auth via `ssh piproxy`, scp or paramiko, no heredocs
 type: feedback
 ---
 
-Use Python paramiko for all SSH and file transfer to the Pi. sshpass is not installed and there is no key-based auth configured.
+Key-based SSH works: `ssh piproxy` (user `pi`, key `~/.ssh/pi_proxy`, defined in `~/.ssh/config`). Use scp or paramiko with that key; never store the Pi password in this repo.
 
-**Why:** sshpass unavailable on the Windows dev machine; password auth only on the Pi side.
+**Why:** heredocs break on single quotes in Python source, and PowerShell 5.1 strips embedded double quotes from ssh arguments.
 
 **How to apply:** When deploying updated scripts:
 1. Write the file locally in the repo (`tft_display.py`)
-2. Upload via `paramiko.SFTPClient` to `/home/pi/tft_display.py`
-3. Run restart command via `paramiko.SSHClient.exec_command`
+2. `scp tft_display.py piproxy:/tmp/tft_display.py`, then `python3 -m py_compile` it on the Pi and copy to `/home/pi/tft_display.py`
+3. `sudo systemctl restart tft-display`
 
-Never use bash heredocs to write Python files on the Pi — single quotes inside the Python source break the shell quoting. Always SFTP the file directly.
+For multi-line remote commands, pipe a script file to `bash -s` instead of quoting it inline.
