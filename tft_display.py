@@ -23,15 +23,17 @@ TOUCH_NAME     = 'ADS7846'
 # ── Colours (Airbus ECAM convention) ────────────────────────────────────────
 # white = titles/labels, green = normal values, cyan = units, amber = caution,
 # red = warning, grey = frames/lines, black background.
+# Fully saturated primaries: this ILI9486 TN panel has no gamma control and
+# washes out any colour that mixes in other channels.
 BG     = (  0,   0,   0)
 BLACK  = (  0,   0,   0)
 WHITE  = (255, 255, 255)
-LABEL  = (235, 235, 235)
-GREEN  = ( 40, 235,  60)
-CYAN   = ( 40, 210, 255)
-AMBER  = (255, 170,   0)
-RED    = (255,  45,  45)
-GREY   = (100, 100, 100)
+LABEL  = (255, 255, 255)
+GREEN  = (  0, 255,   0)
+CYAN   = (  0, 255, 255)
+AMBER  = (255, 120,   0)
+RED    = (255,   0,   0)
+GREY   = (120, 120, 120)
 
 FONT_PATH = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 
