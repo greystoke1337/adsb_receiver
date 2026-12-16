@@ -1,0 +1,7 @@
+[Unit]
+Description=ADS-B zero-reception watchdog (restart readsb, then reboot)
+After=readsb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/adsb-watchdog.sh

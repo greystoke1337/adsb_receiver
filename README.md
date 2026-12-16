@@ -71,11 +71,27 @@ To check after a crash:
 ssh piproxy "journalctl --list-boots; journalctl -b -1 -n 50 --no-pager; vcgencmd get_throttled"
 ```
 
+### Zero-reception watchdog (`watchdog/`)
+
+Sometimes the receiver hears nothing at all (antenna, SDR or readsb stuck) while the Pi itself stays up, so the hardware watchdog never fires. `adsb-watchdog.timer` runs `adsb-watchdog.sh` every 5 minutes:
+
+- Only between 06:30 and 22:30 Sydney time. During the 23:00 to 06:00 curfew zero traffic is normal, so it does nothing.
+- "Zero" means `last5min.messages_valid` in `/run/readsb/stats.json` is 0, or `stats.json` is missing or more than 3 minutes old.
+- After 20 minutes of zero it restarts `readsb`. If reception is still zero 15 minutes later, it reboots the Pi.
+- Safeguards: nothing in the first 20 minutes after boot, at most one watchdog reboot per 2 hours and 3 per 24 hours, and every step is logged.
+
+Install or update: copy the `watchdog/` folder to the Pi and run `sudo ./install.sh`. Settings (window, thresholds, caps, `DRY_RUN=1`) can be overridden in `/etc/default/adsb-watchdog`. Check what it did:
+
+```sh
+ssh piproxy "sudo cat /var/lib/adsb-watchdog/watchdog.log; journalctl -t adsb-watchdog -n 20 --no-pager"
+```
+
 ## Repo contents
 
 | Path | Purpose |
 |---|---|
 | `tft_display.py` | The status screen |
+| `watchdog/` | Zero-reception watchdog: script, systemd service and timer, installer |
 | `hello_world.py` | Minimal framebuffer sanity check for the TFT |
 | `CLAUDE.md` | Detailed technical notes (rendering quirks, layout rules, Pi setup) |
 | `memory/` | Working notes from earlier sessions |
