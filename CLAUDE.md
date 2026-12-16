@@ -25,6 +25,7 @@ Status-screen code for a generic 3.5" SPI TFT (ILI9486, 480×320) on the airplan
 - Persistent journal: `/var/log` is tmpfs on this image, so `/etc/fstab` bind-mounts `/var/lib/journal-persist` over `/var/log/journal`; `/etc/systemd/journald.conf.d/10-persistent.conf` sets `Storage=persistent`, `SystemMaxUse=64M`. `journalctl -b -1` now works after a crash.
 - `/boot/config.txt`: `arm_freq=1000`, `dtoverlay=disable-bt`, `dtoverlay=vc4-kms-v3d,nohdmi`; `hciuart` and `bluetooth` services disabled. Wi-Fi is the only network link: never disable it.
 - Backups of the original files: `/home/pi/config-backup-20261214-205833/`
+- Zero-reception watchdog (2026-12-16): `watchdog/` in this repo, installed as `/usr/local/bin/adsb-watchdog.sh` + `adsb-watchdog.timer` (every 5 min). 06:30-22:30 Sydney only; 20 min of 0 valid messages -> restart readsb, still 0 after 15 min -> reboot; max 1 reboot/2 h, 3/24 h; state and log in `/var/lib/adsb-watchdog/`. Test with `DRY_RUN=1 STATE_DIR=/tmp/x NOW=<epoch> STATS_FILE=<fake> UPTIME_SECONDS=<n>`.
 - Still under-volting until the power supply is replaced. Brownouts can drop the RTL-SDR off USB (`error -71`, readsb restarts itself) and drop Wi-Fi for a few minutes.
 
 ## Display hardware
